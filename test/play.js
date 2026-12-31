@@ -1,6 +1,6 @@
 // 在真浏览器里点着玩：node test/play.js。只看页面上看得到的东西来做决定。
 const { chromium } = require('playwright-core'), path = require('path'), fs = require('fs'), D = require('../js/data.js');
-const out = path.join(__dirname, 'shots'); fs.mkdirSync(out, { recursive: true });
+const out = path.join(__dirname, 'shots'); fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 const url = 'file://' + path.join(__dirname, '..', 'index.html');
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
@@ -23,7 +23,7 @@ const url = 'file://' + path.join(__dirname, '..', 'index.html');
     await p.click('[data-a=start]'); await fit('教程1'); await shot('learn1');
     await p.click('[data-v=风筝]'); await p.click('[data-v=火箭]'); await fit('教程1b'); await shot('learn1b'); await p.click('[data-v=飞机]'); await fit('教程2'); await shot('learn2'); await p.click('[data-a=tn]'); await fit('教程3'); await shot('learn3');
     await p.click('[data-a=start]');
-    const games = w === 390 ? 3 : 1;
+    const games = w === 390 ? 3 : 1; let vetoed = 0;
     for (let g = 0; g < games; g++) {
       const hs = [];
       for (let k = 0; k < 120; k++) {
@@ -38,7 +38,8 @@ const url = 'file://' + path.join(__dirname, '..', 'index.html');
           const all = t => alive.reduce((n, x) => n + F(t, x), 0), v = [t => (F(t, me[0]) + F(t, me[1])) / all(t) * 3, t => Math.min(F(t, me[0]), F(t, me[1])) * 2 / all(t) * 4.5];
           let [c, n] = st.hand.flatMap(t => [[t, 1, v[0](t)], [t, 2, v[1](t)]]).sort((a, b) => b[2] - a[2])[0];
           await p.click(`.card[data-v="${c}"]`); await fit(tag); if (g === 0) await shot(tag);
-          if (k > 2 && await p.$('[data-a=recut]')) { await p.click('[data-a=recut]'); await fit('改约定'); await shot('recut'); n = 1; if (!await p.isDisabled('[data-a=call][data-v="2"]')) bad('改约定后还能喊两箱'); await p.reload(); await p.evaluate(() => { window.FAST = 1; }); await p.click('[data-a=resume]'); if (!await p.$('.card.sel')) bad('续局丢了选好的牌'); }
+          if (k > 2 && await p.$('[data-a=recut]')) { await p.click('[data-a=recut]'); await fit('改约定'); await shot('recut'); await p.reload(); await p.evaluate(() => { window.FAST = 1; }); await p.click('[data-a=resume]'); if (!await p.$('.card.sel')) bad('续局丢了选好的牌'); }
+          await p.click('.board .crate.near,.board .crate.half'); await fit('喊前问凭什么'); if (!/「/.test(await p.textContent('.call small'))) bad('喊前问凭什么没反应'); if (g === 0) await shot('why-call');
           await p.click(`[data-a=call][data-v="${n}"]`);
         } else if (st.act === 'open') {
           const v = b => F(st.clue, b.w) * (/empty|goods/.test(b.c) ? 0 : /sus/.test(b.c) ? 0.2 : 1), o = st.box.slice().sort((a, b) => v(b) - v(a)), t = o[0].w;
@@ -50,6 +51,8 @@ const url = 'file://' + path.join(__dirname, '..', 'index.html');
         } else {
           await fit(tag); if (g === 0) await shot(tag);
           if (k === 5) { await p.click('[data-a=book]'); await shot('book'); await p.click('[data-a=close]'); }
+          const ws = await p.$$eval('.board .crate.near,.board .crate.goods', a => a.map(e => e.dataset.v));
+          for (const w of ws) { await p.click(`.crate[data-v="${w}"]`); await fit('凭什么 ' + w); if (!(await p.textContent('.talk')).includes(w)) bad('点了没理由 ' + w); if (await p.$('[data-a=veto]')) { if (!vetoed) { vetoed = 1; await p.click('[data-a=veto]'); await fit('不服'); await shot('veto'); if (!await p.evaluate(() => JSON.parse(localStorage.getItem('kongxiang.pref')).no.length)) bad('不服没记住'); } else await shot('why'); } await p.click(`.crate[data-v="${w}"]`); }
           if (await p.$('[data-a=markall]')) await p.click('[data-a=markall]');
           await p.click('[data-a=next]');
         }

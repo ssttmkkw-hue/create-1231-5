@@ -6,19 +6,22 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const NAME = ['你', '阿桨', '老锚', '海带'], TEAM = ['黄旗', '蓝锚'];
 const LOOK = [['#f3c99b', '#f2b63c', 'M4 15Q20 2 36 15Z'], ['#d99a68', '#e9e1cf', 'M9 14Q20 3 31 14L37 17H3Z'], ['#e8b48a', '#2f5f8a', 'M8 15V7H32V15Z'], ['#f0c6a4', '#4f8f6a', 'M6 20Q4 4 20 5T34 20L30 13H10Z']];
 const face = i => { const [skin, hat, d] = LOOK[i]; return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="${i < 2 ? '#7a5a1e' : '#1b4c7a'}"/><circle cx="20" cy="22" r="13" fill="${skin}"/><circle cx="15" cy="21" r="1.9" fill="#2a1a0c"/><circle cx="25" cy="21" r="1.9" fill="#2a1a0c"/><path d="${i === 2 ? 'M14 27Q17 24 20 27Q23 24 26 27Q20 31 14 27' : 'M15 27Q20 31 25 27'}" fill="${i === 2 ? '#5b3a22' : 'none'}" stroke="#5b3a22" stroke-width="1.6" stroke-linecap="round"/><path d="${d}" fill="${hat}"/></svg>`; };
-let pref = Object.assign({ level: 'easy', hint: true, sound: true, seen: false, win: 0, lose: 0, tie: 0 }, store.get(PREF));
+let pref = Object.assign({ level: 'easy', hint: true, sound: true, seen: false, no: [], win: 0, lose: 0, tie: 0 }, store.get(PREF));
 let S = null, U = null, tok = 0;
-const fresh = () => ({ sel: null, card: null, last: null, thought: null, dare: null, sus: [], talk: [], asked: false, note: '', isNew: [] });
+const fresh = () => ({ sel: null, card: null, why: null, last: null, thought: null, dare: null, sus: [], talk: [], asked: false, note: '', isNew: [] });
 const save = () => store.set(KEY, S && S.phase !== 'over' ? { S, U } : null);
 const later = (f, ms) => { const t = tok; setTimeout(() => t === tok && f(), window.FAST ? 5 : ms); };
 const say = (i, t) => U.talk.push([i, t]);
 const one = a => a[Math.floor(Math.random() * a.length)];
 const q = w => `「${w}」`, list = a => a.map(q).join('');
 const lineHTML = ([i, t]) => `<div class="line">${face(i)}<p>${t}</p></div>`;
-const shout = (c, n) => `<div class="shout">${c}<i>${n === 2 ? '两箱' : '一箱'}</i></div>`;
+const shout = (c, n) => `<div class="shout ${c.length > 6 ? "long" : ""}">${c}<i>${n === 2 ? '两箱' : '一箱'}</i></div>`;
 
 // 旧版规则的存档接不上，直接作废
-const saved = () => { const s = store.get(KEY); return s && s.S && s.S.v === 2 ? s : null; };
+const saved = () => { const s = store.get(KEY); return s && s.S && s.S.v === 3 ? s : null; };
+// 凭什么算沾边；不服的记在 pref.no，从下一局起双方都不再这么用
+const why = (c, w) => { const n = E.level(c, w); return n === 2 ? '一听就是它，没得争。' : n ? Why[c][w] + '。' : '这个不沾边。'; };
+const veto = no => { for (const c in Why) for (const w in Why[c]) if (no.includes(c + '|' + w)) delete Data.TAGS[c][w]; else Data.TAGS[c][w] = 1; };
 
 /* ---------- 首页 ---------- */
 function home() {
@@ -32,8 +35,9 @@ function home() {
   <p style="font-size:13px;opacity:.8">你和阿桨 对 老锚和海带${pref.win + pref.lose + pref.tie ? `　战绩 ${pref.win} 胜 ${pref.lose} 负${pref.tie ? ` ${pref.tie} 平` : ''}` : ''}</p></div>`;
 }
 function start() {
+  veto(pref.no);
   S = E.create({ level: pref.level, first: pref.nextFirst || 0 });
-  U = fresh(); pref.nextFirst = 1 - (pref.nextFirst || 0); store.set(PREF, pref);
+  S.no = pref.no.slice(); U = fresh(); pref.nextFirst = 1 - (pref.nextFirst || 0); store.set(PREF, pref);
   go();
 }
 
@@ -99,16 +103,17 @@ function finish() {
   U.sus = U.sus.filter(w => !l.targets.includes(w));
   if (l.foeHit) later(() => sfx(l.side ? 'cut' : 'miss'), 450);
   const rest = l.near.filter(w => !l.targets.includes(w)), left = l.targets.filter(w => !l.hits.includes(w));
+  const odd = l.targets.find(w => E.level(l.clue, w) === 1), told = odd && `${q(odd)}嘛，${why(l.clue, odd)}`;
   if (l.side === 0) {
     const em = rest.filter(w => l.empties.includes(w)), amb = rest.filter(w => !l.empties.includes(w));
     if (l.miss) say(1, l.giver === 0 ? (l.near.includes(l.miss) ? `${q(l.miss)}也说得通啊，它又不是空箱。` : `我以为你说的是${q(l.miss)}。`) : E.fit(l.clue, l.miss) < 0.3 ? `我想的是${q(left[0])}，${q(l.miss)}离得有点远。` : `${q(l.miss)}也算沾边，怪我没喊准。`);
     else if (l.count === 2 && l.hits.length === 1) say(1, `另一箱是${q(left[0])}。${amb.length ? '不好认，收手不亏。' : '其实可以再赌一把。'}`);
-    else say(1, em.length ? `${list(em.slice(0, 3))}也沾边，可都是咱们的空箱。` : `${list(l.hits)}最贴，没别的可选。`);
+    else say(1, told && l.giver ? told : em.length ? `${list(em.slice(0, 3))}也沾边，可都是咱们的空箱。` : `${list(l.hits)}最贴，没别的可选。`);
     say(2, l.foeHit ? (rest.length > 1 ? `沾边的有 ${l.near.length} 箱，让我蒙对了。` : '这句太直，想装听不懂都难。') : `我押的是${q(l.foe)}，扑空了。`);
   } else {
     if (l.miss) { U.sus = U.sus.filter(w => w !== l.miss); say(1, `他们自己开了${q(l.miss)}，说明它肯定不是空箱。`); }
     else say(1, l.foeHit ? one(['漂亮，从他们嘴里抢下来了！', '截得好，看他们那脸色。']) : rest.length ? `${list(rest.slice(0, 3))}也沾边却没货，多半是他们的空箱。` : '这回他们喊得够直，下次别放过。');
-    say(l.giver, l.miss && l.hits.length ? '叫你收手你不收！' : l.miss ? '你开的什么呀……' : l.foeHit ? one(['谁走漏的风声？', '喊得太大声了……']) : one(['承让承让。', '听见了也没用吧？']));
+    say(l.giver, l.miss && l.hits.length ? '叫你收手你不收！' : l.miss ? '你开的什么呀……' : l.foeHit ? one(['谁走漏的风声？', '喊得太大声了……']) : told ? told : one(['承让承让。', '听见了也没用吧？']));
   }
   go();
 }
@@ -146,7 +151,7 @@ function sfx(k) {
 const N2 = n => n === 2 ? '两箱' : '一箱';
 function headline(l) {
   if (l.side) return l.foeHit ? '截到了！' : l.miss ? (l.hits.length ? '他们贪心，赔光了' : '他们自己也开错了') : `他们运走${N2(l.hits.length)}`;
-  const h = l.miss ? (l.hits.length ? '贪了一箱，前功尽弃' : '开错了') : l.hits.length === 2 ? '两箱全运走！' : l.count === 2 ? '见好就收' : '运走一箱';
+  const h = l.miss ? (l.hits.length ? '贪了一箱，前功尽弃' : '开错了') : l.hits.length === 2 ? l.foeHit ? '两箱全运走' : '两箱全运走！' : l.count === 2 ? '见好就收' : '运走一箱';
   return h + (l.foeHit ? '，被截' : '');
 }
 function render() {
@@ -167,15 +172,15 @@ function render() {
     if (rv) { if (isGoods) { if (!opened.includes(w)) c.push('pop'); } else if (l.near.includes(w)) c.push('near'); else if (!opened.includes(w) && w !== foePick) c.push('dim'); }
     const o = opened.includes(w), f = w === foePick;
     if (o || f) { c.push('hit'); const us = mine ? o : f, them = mine ? f : o; who = `<i class="who">${us ? '<em>我们</em>' : ''}${them ? `<em class="f${rv && mine ? ' late' : ''}">对手</em>` : ''}</i>`; }
-    if (U.sel === w) c.push('sel');
+    if (U.sel === w || U.why === w) c.push('sel');
     return `<button class="${c.join(' ')}" data-a="box" data-v="${w}"><span>${w}</span>${t.join('')}${who}</button>`;
   };
   const talk = `<div class="talk">${U.talk.map(lineHTML).join('')}</div>`;
   let call, dock;
   if (S.phase === 'clue') {
-    call = me ? `<p>货在<b class="x">${list(S.targets)}</b><small>${lit ? '虚框＝阿桨觉得沾边，点框＝勉强' : '挑一张喊。第二箱开错就全没'}</small></p>` : `<p>${NAME[g]}正在琢磨怎么喊……<small>${mine ? '这回是我们的货，斜纹的是空箱' : '他们的空箱和我们的不一样'}</small></p>`;
+    call = me ? `<p>货在<b class="x">${list(S.targets)}</b><small>${lit && U.why ? q(U.why) + why(U.card, U.why) : lit ? '虚框＝沾边，点框＝勉强，点箱子问凭什么' : '挑一张喊。第二箱开错就全没'}</small></p>` : `<p>${NAME[g]}正在琢磨怎么喊……<small>${mine ? '这回是我们的货，斜纹的是空箱' : '他们的空箱和我们的不一样'}</small></p>`;
     dock = me ? `<div class="cards">${S.hand.map(t => `<button class="card ${U.card === t ? 'sel' : ''}" aria-pressed="${U.card === t}" data-a="card" data-v="${t}">${t}</button>`).join('')}</div>
-      <div class="row calls">${S.recut[0] ? '' : '<button class="btn two" data-a="recut">改约定<small>只能喊一箱</small></button>'}<button class="btn main two" data-a="call" data-v="1" ${U.card ? '' : 'disabled'}>喊一箱<small>3 分</small></button><button class="btn main two" data-a="call" data-v="2" ${U.card && !S.recutNow ? '' : 'disabled'}>喊两箱<small>${S.recutNow ? '刚改约定' : '最多 5 分'}</small></button></div>` : talk;
+      <div class="row calls">${S.recut[0] ? '' : '<button class="btn two" data-a="recut">改约定<small>换 3 只空箱</small></button>'}<button class="btn main two" data-a="call" data-v="1" ${U.card ? '' : 'disabled'}>喊一箱<small>3 分</small></button><button class="btn main two" data-a="call" data-v="2" ${U.card ? '' : 'disabled'}>喊两箱<small>最多 5 分</small></button></div>` : talk;
   } else if (S.phase === 'guess') {
     const mid = S.opened.length === 1 && !S.done, worth = S.count === 2 ? '两箱全中 5 分' : '开对 3 分';
     const tip = mid && iOpen() ? '再开一箱，对了 5 分，错了全没' : S.done ? '看看对手押了哪箱……' : me ? `${worth}。看阿桨的了` : mine ? `我们的货，${worth}。${S.count === 2 ? '先开哪箱？' : '开哪箱？'}` : S.foePick ? `我们押了${q(S.foePick)}，看他们开` : `他们的货。押中${S.count === 2 ? '任意' : ''}一箱得 2 分`;
@@ -184,12 +189,13 @@ function render() {
     dock = talk + (act || cut ? `<div class="row">${cut ? `<button class="btn" data-a="ask" ${U.asked ? 'disabled' : ''}>问阿桨</button><button class="btn" data-a="mark" ${U.sel ? '' : 'disabled'}>${U.sel && U.sus.includes(U.sel) ? '不疑了' : '标疑空'}</button>` : mid ? '<button class="btn" data-a="stop">收手，拿 2 分</button>' : ''}<button class="btn main" data-a="open" ${U.sel ? '' : 'disabled'}>${U.sel ? `${cut ? '押' : mid ? '赌' : '开'}${q(U.sel)}` : mid ? '再赌一箱' : '先选一箱'}</button></div>` : '');
   } else {
     const good = mine ? !l.miss : l.foeHit || l.miss;
-    call = `<div>${shout(l.clue, l.count)}<p class="res"><b class="${good ? 'good' : 'badt'}">${headline(l)}</b><small>黄旗 +${l.gain[0]}　蓝锚 +${l.gain[1]}　虚线＝沾边</small></p></div>`;
+    call = `<div>${shout(l.clue, l.count)}<p class="res"><b class="${good ? 'good' : 'badt'}">${headline(l)}</b><small>黄旗 +${l.gain[0]}　蓝锚 +${l.gain[1]}</small><small>虚线＝沾边。点箱子，问凭什么</small></p></div>`;
     const m = mine ? [] : l.near.filter(w => !l.targets.includes(w) && w !== l.miss && !U.sus.includes(w) && S.board.includes(w));
-    dock = `${talk}${m.length ? `<button class="chip" data-a="markall" data-v="${m.join(',')}">把${m.length > 3 ? `这 ${m.length} 箱` : list(m)}标成疑空</button>` : ''}<div class="row"><button class="btn main" data-a="next">继续</button></div>`;
+    const vk = U.why && E.level(l.clue, U.why) === 1 && l.clue + '|' + U.why;
+    dock = `${talk}${vk ? `<button class="chip" data-a="veto" data-v="${vk}">${pref.no.includes(vk) ? '下局起不算了。点这里反悔' : '不服，下局起不算'}</button>` : m.length ? `<button class="chip" data-a="markall" data-v="${m.join(',')}">把${m.length > 3 ? `这 ${m.length} 箱` : list(m)}标成疑空</button>` : ''}<div class="row"><button class="btn main" data-a="next">继续</button></div>`;
   }
   const rd = Math.min(Math.floor((rv ? l.turn : S.turn) / 2) + 1, 6);
-  const note = U.note && !rv && S.phase === 'clue' ? `<small class="x">${U.note}</small>` : '';
+  const note = U.note && !U.why && !rv && S.phase === 'clue' ? `<small class="x">${U.note}</small>` : '';
   app.innerHTML = `<header class="top"><div class="sc ${mine ? 'on' : ''}"><b>${S.score[0]}</b>黄旗</div><div class="rd">${rd > 5 ? '加赛' : `第 ${rd} / 5 轮`}</div><div class="sc f ${mine ? '' : 'on'}">蓝锚<b>${S.score[1]}</b></div><button class="ico" data-a="menu">菜单</button></header>
   <section class="call ${mine ? '' : 'f'}" aria-live="polite">${face(g)}<div style="flex:1;min-width:0">${call}${note}</div><button class="ico" data-a="book">账本</button></section>
   <section class="board">${board.map(crate).join('')}</section><section class="dock">${dock}</section>`;
@@ -197,6 +203,12 @@ function render() {
   const tk = $('.talk'); if (tk && !rv) tk.scrollTop = 1e4;
 }
 function tapBox(w, el) {
+  if (S.phase === 'reveal') {
+    const l = S.log[S.log.length - 1];
+    U.old = U.old || U.talk; U.why = U.why === w ? null : w; sfx('tick');
+    U.talk = U.why ? [[E.level(l.clue, w) && l.side ? l.giver : 1, `${q(w)}？${why(l.clue, w)}`]] : U.old; return render();
+  }
+  if (S.phase === 'clue' && iGive() && U.card && pref.hint) { U.why = U.why === w ? null : w; sfx('tick'); return render(); }
   if (S.phase !== 'guess' || S.done || !(iOpen() || (!isMine() && !S.foePick)) || S.opened.includes(w)) return;
   if (isMine() && S.empty[0].includes(w)) { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); return; }
   U.sel = U.sel === w ? null : w; sfx('tick'); render();
@@ -225,9 +237,9 @@ function over() {
   <div class="box">我们运走 ${sum(l => l.side === 0 && !l.miss ? l.hits.length : 0)} 箱，截到对手 ${sum(l => l.side === 1 && l.foeHit)} 次，被截 ${sum(l => l.side === 0 && l.foeHit)} 次${dare.length ? `；赌第二箱 ${dare.length} 回，成了 ${dare.filter(l => !l.miss).length} 回` : ''}</div>
   <div class="box"><b>逐句复盘</b>${S.log.map(l => recHTML(l, true)).join('')}</div></div><div class="row"><button class="btn" data-a="home">首页</button><button class="btn main" data-a="start">再来一局</button></div>`;
 }
-const RULES = `<h2>怎么玩</h2><p><b>1.</b> 16 只箱子。每队私下约好 7 只空箱，绝不藏货，只有自己人知道。两队的约定不同。</p><p><b>2.</b> 每回合有两箱货。轮到的一队，一人知道货在哪，挑一张吆喝喊出来，再说清是一箱还是两箱。全场都听见。</p><p><b>3.</b> 对手先偷偷押一箱，搭档再一箱一箱地开。</p><p><b>4.</b> 喊一箱，开对得 3 分。喊两箱，开对第一箱可以收手拿 2 分；再开，对了共 5 分，错了一分没有。</p><p><b>5.</b> 对手押中任意一箱货，得 2 分。</p><p><b>6.</b> 每队喊 5 次，分高的赢。平分加赛一轮。</p><p><b>改约定</b>：每队每局一次，轮到自己喊之前，换掉最露底的 3 只空箱，但这一回合只能喊一箱。标着“露”的，是对手多半已经猜到的空箱。</p>`;
+const RULES = `<h2>怎么玩</h2><p><b>1.</b> 16 只箱子。每队私下约好 7 只空箱，绝不藏货，只有自己人知道。两队的约定不同。</p><p><b>2.</b> 每回合有两箱货。轮到的一队，一人知道货在哪，挑一张吆喝喊出来，再说清是一箱还是两箱。全场都听见。</p><p><b>3.</b> 对手先偷偷押一箱，搭档再一箱一箱地开。</p><p><b>4.</b> 喊一箱，开对得 3 分。喊两箱，开对第一箱可以收手拿 2 分；再开，对了共 5 分，错了一分没有。</p><p><b>5.</b> 对手押中任意一箱货，得 2 分。</p><p><b>6.</b> 每队喊 5 次，分高的赢。平分加赛一轮。</p><p><b>改约定</b>：每队每局一次，轮到自己喊之前，换掉最露底的 3 只空箱。只有一次，别用早了。标着“露”的，是对手多半已经猜到的空箱。</p>`;
 function menu() {
-  open(`<h2>菜单</h2><button class="btn" data-a="hint">挑吆喝时圈出沾边的箱子：${pref.hint ? '开' : '关'}</button><button class="btn" data-a="sound">声音：${pref.sound ? '开' : '关'}</button><button class="btn" data-a="rules">规则</button><button class="btn" data-a="home">回首页（进度会留着）</button><button class="btn main" data-a="close">接着玩</button>`);
+  open(`<h2>菜单</h2><button class="btn" data-a="hint">挑吆喝时圈出沾边的箱子：${pref.hint ? '开' : '关'}</button><button class="btn" data-a="sound">声音：${pref.sound ? '开' : '关'}</button><button class="btn" data-a="rules">规则</button><button class="btn" data-a="home">回首页（进度会留着）</button>${pref.no.length ? `<button class="btn" data-a="unveto">不服过 ${pref.no.length} 处，全部恢复</button>` : ''}<button class="btn main" data-a="close">接着玩</button>`);
 }
 
 /* ---------- 一分钟学会 ---------- */
@@ -246,7 +258,7 @@ function learn(msg) {
 const ACT = {
   lv: v => { pref.level = v; store.set(PREF, pref); home(); },
   start: () => { if (!pref.seen) { pref.seen = true; store.set(PREF, pref); T = 0; got = []; return learn(); } start(); },
-  resume: () => { const s = saved(); if (!s) return home(); S = s.S; U = s.U; go(); },
+  resume: () => { const s = saved(); if (!s) return home(); S = s.S; U = s.U; veto(S.no); go(); },
   learn: () => { pref.seen = true; store.set(PREF, pref); T = 0; got = []; learn(); }, tn: () => { T++; learn(); },
   tb: v => {
     if (got.includes(v)) return;
@@ -256,11 +268,13 @@ const ACT = {
   home: () => { close(); home(); }, menu, book, close, rules: () => open(RULES + '<button class="btn main" data-a="close">知道了</button>'),
   hint: () => { pref.hint = !pref.hint; store.set(PREF, pref); render(); menu(); },
   box: tapBox, ask,
-  card: v => { if (S.phase !== 'clue') return; U.card = U.card === v ? null : v; sfx('tick'); render(); },
-  call: n => { if (U.card && E.giveClue(S, U.card, +n)) { U.card = null; U.isNew = []; U.talk = []; sfx('shout'); go(); } },
+  card: v => { if (S.phase !== 'clue') return; U.card = U.card === v ? null : v; U.why = null; sfx('tick'); render(); },
+  call: n => { if (U.card && E.giveClue(S, U.card, +n)) { U.card = null; U.why = null; U.isNew = []; U.talk = []; sfx('shout'); go(); } },
   stop: () => { if (iOpen() && E.stop(S)) { U.sel = null; go(); } },
   sound: () => { pref.sound = !pref.sound; store.set(PREF, pref); sfx('tick'); menu(); },
   recut: () => { doRecut(0); save(); render(); },
+  veto: v => { pref.no = pref.no.includes(v) ? pref.no.filter(x => x !== v) : pref.no.concat(v); store.set(PREF, pref); render(); },
+  unveto: () => { pref.no = []; store.set(PREF, pref); menu(); },
   open: confirmPick, next: nextTurn,
   mark: () => { const w = U.sel; if (!w) return; U.sus = U.sus.includes(w) ? U.sus.filter(x => x !== w) : U.sus.concat(w); U.sel = null; save(); render(); },
   markall: v => { U.sus = U.sus.concat(v.split(',')); save(); render(); }

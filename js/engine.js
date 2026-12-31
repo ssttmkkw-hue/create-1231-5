@@ -1,5 +1,5 @@
 // 规则。状态是一份 JSON，界面和测试共用。
-// side 0 = 你们（红帆），1 = 对手（青锚）。座位：side*2+0/1。
+// side 0 = 你们（黄旗），1 = 对手（蓝锚）。座位：side*2+0/1。
 (function (root) {
 const D = typeof module !== 'undefined' ? require('./data.js') : root.Data;
 const SIZE = 16, EMPTY = 7, HAND = 6, ROUNDS = 5, PRIOR = EMPTY / SIZE;
@@ -16,7 +16,7 @@ const pay = (n, hits) => !hits ? 0 : n === 1 ? PAY.one : hits === 2 ? PAY.both :
 
 function create(opt, r = Math.random) {
   const first = opt && opt.first != null ? opt.first : 0;
-  const S = { v: 2, level: (opt && opt.level) || 'normal', first, board: [], empty: [[], []], belief: [{}, {}], turn: 0,
+  const S = { v: 3, level: (opt && opt.level) || 'normal', first, board: [], empty: [[], []], belief: [{}, {}], turn: 0,
     score: [0, 0], recut: [false, false], seen: [], tags: [], log: [], phase: 'clue', targets: [], hand: [], clue: null, count: 0, foePick: null, opened: [], done: false, extra: false };
   // 挑一副“吆喝容易沾到好几箱”的词
   let best = null, bs = -1;
@@ -50,8 +50,8 @@ function deal(S, r) {
   const cover = t => S.board.filter(w => level(t, w)).length;
   const usable = Object.keys(D.TAGS).filter(t => !S.tags.slice(-8).includes(t) && S.board.some(w => level(t, w) === 2));
   const cand = S.board.filter(w => !S.empty[s].includes(w)), out = w => S.empty[s].includes(w);
-  // 发一手有取舍的牌：喊一箱较稳，喊两箱多半有别的箱子搅局；沾边的箱子多，对手才不好截
-  const wide = shuffle(usable, r).sort((a, b) => cover(b) - cover(a)).slice(0, 26), aim = 0.35 + 0.6 * r(), safe = 0.75 + 0.25 * r();
+  // 发一手有取舍的牌：喊一箱不会稳赢，喊两箱多半有别的箱子搅局；沾边的箱子多，对手才不好截
+  const wide = shuffle(usable, r).sort((a, b) => cover(b) - cover(a)).slice(0, 26), aim = 0.35 + 0.6 * r(), safe = 0.6 + 0.3 * r();
   for (let k = 0; k < 60; k++) {
     const T = shuffle(cand, r).slice(0, 2);
     const both = wide.filter(t => T.every(w => level(t, w) > 0)), yes = wide.filter(t => T.some(w => level(t, w) === 2) && !both.includes(t));
@@ -74,11 +74,11 @@ function odds(board, isEmpty, belief, clue, T, n) {
 const value = (n, q) => (n === 1 ? PAY.one * q.p1 : q.p1 * Math.max(PAY.half, PAY.both * q.p2)) - CUT * q.foe;
 
 function giveClue(S, clue, n) {
-  if (S.phase !== 'clue' || !S.hand.includes(clue) || (n !== 1 && n !== 2) || (n === 2 && S.recutNow)) return false;
+  if (S.phase !== 'clue' || !S.hand.includes(clue) || (n !== 1 && n !== 2)) return false;
   S.clue = clue; S.count = n; S.tags.push(clue); S.phase = 'guess';
   return true;
 }
-// 改约定：每队每局一次，吆喝前把最露底的三只空箱换掉；这一回合只能喊一箱
+// 改约定：每队每局一次，吆喝前把最露底的三只空箱换掉。没有别的代价，难在挑时候
 function recut(S, r = Math.random) {
   const s = side(S);
   if (S.phase !== 'clue' || S.recut[s]) return null;
@@ -151,7 +151,7 @@ function next(S, r = Math.random) {
 function view(S, seat) {
   const me = seat >> 1, s = side(S);
   const v = { me, seat, side: s, level: S.level, board: S.board.slice(), empty: S.empty[me].slice(), belief: JSON.parse(JSON.stringify(S.belief)),
-    clue: S.clue, count: S.count, opened: S.opened.slice(), recutNow: S.recutNow, total: total(S), score: S.score.slice(), turn: S.turn, recut: S.recut.slice(),
+    clue: S.clue, count: S.count, opened: S.opened.slice(), total: total(S), score: S.score.slice(), turn: S.turn, recut: S.recut.slice(),
     log: S.log.map(l => { const c = Object.assign({}, l); delete c.empties; delete c.newEmpty; return c; }) };
   if (seat === giver(S)) { v.targets = S.targets.slice(); v.hand = S.hand.slice(); }
   return v;

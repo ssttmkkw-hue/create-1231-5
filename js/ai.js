@@ -33,7 +33,7 @@ function more(v, ally, r = Math.random) {
 function clue(v, ally, r = Math.random) {
   const k = lv(v, ally);
   let best = null, bs = -9;
-  for (const t of v.hand) for (const n of v.recutNow ? [1] : [1, 2]) {
+  for (const t of v.hand) for (const n of [1, 2]) {
     // 说两箱，就得两箱都沾边
     if (n === 2 && v.targets.some(w => E.fit(t, w) < 0.3)) continue;
     const q = E.odds(v.board, w => v.empty.includes(w), v.belief[v.side], t, v.targets, n);
