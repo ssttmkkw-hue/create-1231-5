@@ -45,10 +45,14 @@ box-shadow:inset 0 0 0 3px #8d5a2a,inset 0 0 0 4px #f3d6a666,0 3px 0 #54320f}
 .crate.sus::after{content:"";position:absolute;inset:4px;border-radius:5px;background:repeating-linear-gradient(45deg,#1b4c7a55 0 6px,#0000 6px 12px)}
 .crate.sus .tag.s{background:#1b4c7a}
 .crate.near{outline:3px dashed #fff;outline-offset:-6px}.crate.half{outline:2px dotted #fffb;outline-offset:-6px}
+.crate.goods.near,.crate.goods.half{outline-color:#8a5200}
 .crate.dim{opacity:.45}
 .crate.new .tag.n{background:var(--ok)}
 .crate .who{position:absolute;z-index:2;bottom:4px;left:4px;right:4px;display:flex;gap:3px;justify-content:center;font:700 11px/17px sans-serif}
 .who em{font-style:normal;padding:0 5px;border-radius:4px;color:#10222b;background:var(--us)}.who em.f{background:var(--foe)}
+.crate.wrong{background:linear-gradient(#b9a894,#8b7763);box-shadow:inset 0 0 0 3px var(--bad)}.crate .tag.w{background:var(--bad)}
+.who .late{animation:late .5s .45s both}@keyframes late{from{opacity:0;transform:scale(.3)}}
+.btn.two{line-height:1.15;font-size:15px}.btn.two small{display:block;font-size:11px;font-weight:600;opacity:.85}.row.calls .btn{flex:1}
 .crate.no{animation:no .3s}@keyframes no{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .crate.pop{animation:pop .45s}@keyframes pop{0%{transform:scale(.8) rotate(-4deg)}60%{transform:scale(1.12)}}
 

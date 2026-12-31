@@ -18,30 +18,35 @@ const url = 'file://' + path.join(__dirname, '..', 'index.html');
         return a; });
       if (r.length) bad(`${w}x${h} ${n}: ${[...new Set(r)].join('；')}`);
     };
-    await p.goto(url); await p.evaluate(() => { window.FAST = 1; }); await fit('首页'); await shot('home');
+    await p.goto(url); await p.evaluate(() => { localStorage.setItem('kongxiang.save', '{"S":{"v":1,"phase":"clue"},"U":{}}'); }); await p.reload(); if (await p.$('[data-a=resume]')) bad('旧版存档没作废');
+    await p.evaluate(() => { window.FAST = 1; }); await fit('首页'); await shot('home');
     await p.click('[data-a=start]'); await fit('教程1'); await shot('learn1');
-    await p.click('[data-v=风筝]'); await p.click('[data-v=火箭]'); await fit('教程2'); await shot('learn2'); await p.click('[data-a=tn]'); await fit('教程3'); await shot('learn3');
+    await p.click('[data-v=风筝]'); await p.click('[data-v=火箭]'); await fit('教程1b'); await shot('learn1b'); await p.click('[data-v=飞机]'); await fit('教程2'); await shot('learn2'); await p.click('[data-a=tn]'); await fit('教程3'); await shot('learn3');
     await p.click('[data-a=start]');
     const games = w === 390 ? 3 : 1;
     for (let g = 0; g < games; g++) {
       const hs = [];
-      for (let k = 0; k < 80; k++) {
+      for (let k = 0; k < 120; k++) {
         await p.waitForSelector('[data-a=next],[data-a=open],[data-a=call],.over');
         const st = await p.evaluate(() => ({ over: !!document.querySelector('.over'), act: ['next', 'open', 'call'].find(a => document.querySelector(`[data-a=${a}]`)), foe: document.querySelector('.call')?.classList.contains('f'), h: document.querySelector('.board')?.clientHeight,
-          clue: document.querySelector('.shout')?.textContent, x: document.querySelector('.call .x')?.textContent, hand: [...document.querySelectorAll('.card')].map(e => e.dataset.v), box: [...document.querySelectorAll('.board .crate')].map(e => ({ w: e.dataset.v, c: e.className })) }));
+          clue: document.querySelector('.shout')?.firstChild.textContent, two: document.querySelector('.shout i')?.textContent, mid: !!document.querySelector('[data-a=stop]'), x: document.querySelector('.call .x')?.textContent, hand: [...document.querySelectorAll('.card')].map(e => e.dataset.v), box: [...document.querySelectorAll('.board .crate')].map(e => ({ w: e.dataset.v, c: e.className })) }));
         if (st.over) break; hs.push(st.h);
-        const F = (c, x) => c.reduce((n, t) => n * [0.02, 0.4, 1][D.TAGS[t][x] || 0], 1), tag = `g${g}-${String(k).padStart(2, '0')}-${st.act}${st.foe ? '-foe' : ''}`;
+        const F = (t, x) => [0.02, 0.4, 1][D.TAGS[t][x] || 0], tag = `g${g}-${String(k).padStart(2, '0')}-${st.act}${st.foe ? '-foe' : ''}`;
         if (st.act === 'call') {
-          const me = st.x.slice(1, -1), alive = st.box.filter(b => !/empty/.test(b.c)).map(b => b.w);
-          const c = st.hand.slice().sort((a, b) => { const v = t => F([t], me) / alive.reduce((n, x) => n + F([t], x), 0); return v(b) - v(a); })[0];
+          const me = st.box.filter(b => /goods/.test(b.c)).map(b => b.w), alive = st.box.filter(b => !/empty/.test(b.c)).map(b => b.w);
+          if (me.length !== 2) bad('自己喊时没看到两箱货');
+          const all = t => alive.reduce((n, x) => n + F(t, x), 0), v = [t => (F(t, me[0]) + F(t, me[1])) / all(t) * 3, t => Math.min(F(t, me[0]), F(t, me[1])) * 2 / all(t) * 4.5];
+          let [c, n] = st.hand.flatMap(t => [[t, 1, v[0](t)], [t, 2, v[1](t)]]).sort((a, b) => b[2] - a[2])[0];
           await p.click(`.card[data-v="${c}"]`); await fit(tag); if (g === 0) await shot(tag);
-          if (k > 8 && await p.$('[data-a=recut]')) { await p.click('[data-a=recut]'); await fit('改约定'); await shot('recut'); await p.reload(); await p.evaluate(() => { window.FAST = 1; }); await p.click('[data-a=resume]'); if (!await p.$('.card.sel')) bad('续局丢了选好的牌'); }
-          await p.click('[data-a=call]');
+          if (k > 2 && await p.$('[data-a=recut]')) { await p.click('[data-a=recut]'); await fit('改约定'); await shot('recut'); n = 1; if (!await p.isDisabled('[data-a=call][data-v="2"]')) bad('改约定后还能喊两箱'); await p.reload(); await p.evaluate(() => { window.FAST = 1; }); await p.click('[data-a=resume]'); if (!await p.$('.card.sel')) bad('续局丢了选好的牌'); }
+          await p.click(`[data-a=call][data-v="${n}"]`);
         } else if (st.act === 'open') {
-          const c = st.clue.split('又'), v = b => F(c, b.w) * (/empty/.test(b.c) ? 0 : /sus/.test(b.c) ? 0.2 : 1), t = st.box.slice().sort((a, b) => v(b) - v(a))[0].w;
+          const v = b => F(st.clue, b.w) * (/empty|goods/.test(b.c) ? 0 : /sus/.test(b.c) ? 0.2 : 1), o = st.box.slice().sort((a, b) => v(b) - v(a)), t = o[0].w;
+          if (st.mid) { await fit(tag + '-mid'); await shot('mid'); if (v(o[1]) >= v(o[0]) && k % 2) { await p.click('[data-a=stop]'); await p.waitForSelector('[data-a=next]'); continue; }
+            await p.reload(); await p.evaluate(() => { window.FAST = 1; }); await p.click('[data-a=resume]'); if (!await p.$('[data-a=stop]')) bad('开到一半刷新接不上'); }
           if (st.foe) await p.click('[data-a=ask]');
           await p.click(`.crate[data-v="${t}"]`); await fit(tag); if (g === 0) await shot(tag);
-          await p.click('[data-a=open]');
+          await p.click('[data-a=open]'); await p.waitForFunction(() => !document.querySelector('.crate.sel'));
         } else {
           await fit(tag); if (g === 0) await shot(tag);
           if (k === 5) { await p.click('[data-a=book]'); await shot('book'); await p.click('[data-a=close]'); }
